@@ -52,3 +52,6 @@ Homestead.yaml
 .env.production
 docker-compose.override.yml
 
+# Gemini AI / Other AI Tools
+.gemini/
+.gemini

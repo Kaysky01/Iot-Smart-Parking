@@ -107,6 +107,28 @@ sequenceDiagram
 5.  **Start Services:**
     *   **Laravel App Server:** `php artisan serve`
     *   **Reverb Broadcast Server:** `php artisan reverb:start`
+    *   **Queue Worker (for background jobs):** `php artisan queue:listen`
+
+---
+
+## 💻 Cara Penggunaan (Usage Instructions)
+
+### 1. Administrator (Web Dashboard)
+*   Buka browser dan akses aplikasi web Laravel Anda (misal: `http://localhost:8000`).
+*   Gunakan dashboard admin untuk melakukan manajemen data mahasiswa (Students) seperti menambah, mengedit, dan menghapus data.
+*   Pantau permintaan Top-Up yang diajukan oleh mahasiswa pada menu **Top-Up Requests**. Admin dapat menyetujui (Approve) atau menolak (Reject) permintaan dengan alasan penolakan.
+*   Pantau aktivitas masuk dan keluar kendaraan secara real-time pada menu **Monitor** atau **Parking History**.
+
+### 2. Mahasiswa (Aplikasi Mobile)
+*   Gunakan aplikasi mobile dan login menggunakan NPM dan Password yang telah didaftarkan.
+*   Pada halaman utama, mahasiswa dapat melihat Saldo (Balance), Status Kendaraan, dan Riwayat Parkir.
+*   Untuk melakukan Top-Up, masuk ke menu **Top-Up**, masukkan nominal (minimal Rp1.000), dan unggah bukti transfer. Tunggu persetujuan dari Administrator.
+*   Setelah disetujui, saldo akan otomatis bertambah dan mahasiswa akan menerima notifikasi.
+
+### 3. Simulasi Gerbang Masuk/Keluar (RFID)
+*   Pastikan ESP32 terhubung dengan jaringan yang sama dan Endpoint API diatur dengan benar (`http://<ip-server>/api/scan`).
+*   Tap kartu RFID pada scanner gerbang masuk. Jika saldo mencukupi dan kartu terdaftar, gerbang akan terbuka dan mencetak tiket (jika mode printer aktif).
+*   Tap kartu RFID yang sama pada gerbang keluar. Saldo akan otomatis terpotong berdasarkan tarif per jam.
 
 ---
 
