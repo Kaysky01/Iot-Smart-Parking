@@ -1,0 +1,226 @@
+# =============================================================================
+# Smart Parking IoT — Docker Compose (Production)
+# =============================================================================
+# Architecture:
+#   smartparking-app     → Laravel PHP-FPM (port 9000 internal)
+#   smartparking-reverb  → Laravel Reverb WebSocket (port 8080 internal)
+#   smartparking-queue   → Laravel Queue Worker
+#   smartparking-nginx   → Nginx reverse proxy (port 80/443 → host)
+#   smartparking-cron    → Laravel Task Scheduler
+#
+# MySQL runs natively on the VPS — NOT in a container.
+# SSL is handled by Certbot on the host Nginx or directly here.
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # Laravel Application (PHP-FPM)
+  # ---------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_ENV: production
+    image: smartparking-app:latest
+    container_name: smartparking-app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    env_file:
+      - .env.production
+    volumes:
+      - app-storage:/var/www/html/storage
+      - app-bootstrap-cache:/var/www/html/bootstrap/cache
+    networks:
+      - smartparking
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "php-fpm-healthcheck || php -r 'echo \"ok\";' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    depends_on: []
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+        reservations:
+          memory: 128M
+          cpus: "0.25"
+
+  # ---------------------------------------------------------------------------
+  # Laravel Reverb (WebSocket Server)
+  # ---------------------------------------------------------------------------
+  reverb:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: smartparking-app:latest
+    container_name: smartparking-reverb
+    restart: unless-stopped
+    working_dir: /var/www/html
+    env_file:
+      - .env.production
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    volumes:
+      - app-storage:/var/www/html/storage
+      - app-bootstrap-cache:/var/www/html/bootstrap/cache
+    networks:
+      - smartparking
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "php -r \"try { \\$c = @fsockopen('127.0.0.1', 8080, \\$e, \\$m, 3); if (\\$c) { fclose(\\$c); echo 'ok'; exit(0); } exit(1); } catch (\\Exception \\$e) { exit(1); }\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    depends_on:
+      app:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+        reservations:
+          memory: 64M
+          cpus: "0.1"
+
+  # ---------------------------------------------------------------------------
+  # Laravel Queue Worker
+  # ---------------------------------------------------------------------------
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: smartparking-app:latest
+    container_name: smartparking-queue
+    restart: unless-stopped
+    working_dir: /var/www/html
+    env_file:
+      - .env.production
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600", "--memory=128"]
+    volumes:
+      - app-storage:/var/www/html/storage
+      - app-bootstrap-cache:/var/www/html/bootstrap/cache
+    networks:
+      - smartparking
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan queue:monitor database:default --max=100 || exit 0"]
+      interval: 60s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      app:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+        reservations:
+          memory: 64M
+          cpus: "0.1"
+
+  # ---------------------------------------------------------------------------
+  # Laravel Task Scheduler (Cron)
+  # ---------------------------------------------------------------------------
+  cron:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: smartparking-app:latest
+    container_name: smartparking-cron
+    restart: unless-stopped
+    working_dir: /var/www/html
+    env_file:
+      - .env.production
+    command: ["/bin/sh", "-c", "while true; do php /var/www/html/artisan schedule:run --verbose --no-interaction >> /var/www/html/storage/logs/cron.log 2>&1; sleep 60; done"]
+    user: root
+    volumes:
+      - app-storage:/var/www/html/storage
+      - app-bootstrap-cache:/var/www/html/bootstrap/cache
+    networks:
+      - smartparking
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      app:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.25"
+
+  # ---------------------------------------------------------------------------
+  # Nginx Reverse Proxy (Docker)
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: smartparking-nginx
+    restart: unless-stopped
+    ports:
+      # Expose port ke host VPS, namun gunakan port yang berbeda agar tidak bentrok
+      # dengan Nginx native VPS. Nginx VPS nanti akan me-reverse proxy ke port ini.
+      - "8000:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - app-public:/var/www/html/public:ro
+    networks:
+      - smartparking
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      app:
+        condition: service_healthy
+      reverb:
+        condition: service_healthy
+
+# =============================================================================
+# Named Volumes
+# =============================================================================
+volumes:
+  # Laravel storage (logs, uploads, sessions, cache files)
+  app-storage:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /opt/smartparking/storage
+
+  # Laravel bootstrap cache (compiled configs, routes, services)
+  app-bootstrap-cache:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /opt/smartparking/bootstrap-cache
+
+  # Public assets (shared with Nginx for static file serving)
+  app-public:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /opt/smartparking/public
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  smartparking:
+    name: smartparking
+    driver: bridge

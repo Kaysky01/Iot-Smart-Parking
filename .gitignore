@@ -48,3 +48,7 @@ Homestead.yaml
 .kilo/
 .kilo
 
+# Docker & Deployment (sensitive env files)
+.env.production
+docker-compose.override.yml
+

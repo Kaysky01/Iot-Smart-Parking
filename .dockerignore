@@ -1,0 +1,68 @@
+# =============================================================================
+# Smart Parking IoT — .dockerignore
+# Reduce Docker build context for faster builds
+# =============================================================================
+
+# Version control
+.git
+.gitignore
+.gitattributes
+
+# IDE & Editor
+.idea
+.vscode
+.cursor
+.zed
+.nova
+.phpactor.json
+.editorconfig
+
+# Dependencies (installed in Docker build)
+/vendor
+/node_modules
+
+# Environment files (mounted separately)
+.env
+.env.backup
+.env.production
+.env.local
+
+# Development & Testing
+/tests
+phpunit.xml
+.phpunit.result.cache
+.phpunit.cache
+/storage/pail
+
+# Docker files (prevent recursive context)
+docker-compose.yml
+docker-compose.override.yml
+
+# Documentation
+README.md
+CHANGELOG.md
+LICENSE
+
+# CI/CD
+.github
+.gitlab-ci.yml
+
+# Agent & AI tooling
+.claude
+.claude/
+.kilo
+.kilo/
+
+# OS files
+.DS_Store
+Thumbbs.db
+
+# Logs
+*.log
+
+# Built assets (rebuilt in Docker)
+/public/build
+/public/hot
+
+# Storage keys
+/storage/*.key

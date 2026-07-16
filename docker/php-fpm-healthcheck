@@ -1,0 +1,19 @@
+#!/bin/sh
+# =============================================================================
+# php-fpm-healthcheck — lightweight FPM health checker
+# Used by Docker HEALTHCHECK to verify PHP-FPM is responsive
+# =============================================================================
+
+FCGI_CONNECT="${FCGI_CONNECT:-127.0.0.1:9000}"
+
+# Use PHP to check if FPM responds via the ping endpoint
+php -r "
+    \$fp = @fsockopen('127.0.0.1', 9000, \$errno, \$errstr, 3);
+    if (!\$fp) {
+        echo 'FAIL: cannot connect to PHP-FPM';
+        exit(1);
+    }
+    fclose(\$fp);
+    echo 'OK';
+    exit(0);
+"
